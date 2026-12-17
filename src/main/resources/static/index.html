@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PeopleDesk | Employee management</title>
+    <meta name="description" content="Employee management dashboard built with Spring Boot, JPA and H2.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script>
+        // Set the theme before first paint so dark mode does not flash white
+        (function () {
+            try {
+                var theme = localStorage.getItem("theme");
+                if (!theme) {
+                    theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+                }
+                document.documentElement.dataset.theme = theme;
+            } catch (e) {
+                document.documentElement.dataset.theme = "light";
+            }
+        })();
+    </script>
+</head>
+<body>
+
+<header class="topbar">
+    <a class="brand" href="/" aria-label="PeopleDesk home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">PeopleDesk</span>
+    </a>
+    <nav class="topbar-actions" aria-label="Main">
+        <a class="text-link" href="/swagger-ui.html" target="_blank" rel="noopener">API docs</a>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch to dark mode">
+            <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+            <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+        <button id="add-btn" class="btn btn-primary" type="button">Add employee</button>
+    </nav>
+</header>
+
+<main class="page">
+
+    <section class="overview" aria-labelledby="headline">
+        <h1 id="headline" class="headline">
+            <span id="n-people" data-value="0">0</span> <span id="w-people">people</span>
+            across <span id="n-depts" data-value="0">0</span> <span id="w-depts">departments</span>
+        </h1>
+        <p class="lede">Select a department below to filter the directory.</p>
+
+        <dl class="figures">
+            <div class="figure">
+                <dt>Average salary</dt>
+                <dd id="stat-average" data-value="0">-</dd>
+            </div>
+            <div class="figure">
+                <dt>Total payroll</dt>
+                <dd id="stat-payroll" data-value="0">-</dd>
+            </div>
+            <div class="figure">
+                <dt>Highest salary</dt>
+                <dd id="stat-highest" data-value="0">-</dd>
+            </div>
+        </dl>
+
+        <div id="ribbon" class="ribbon" aria-hidden="true"></div>
+        <ul id="ribbon-legend" class="legend" aria-label="Departments"></ul>
+    </section>
+
+    <section class="directory" aria-labelledby="directory-title">
+        <div class="toolbar">
+            <h2 id="directory-title" class="section-title">Directory</h2>
+            <div class="toolbar-controls">
+                <label class="visually-hidden" for="search">Search employees</label>
+                <input id="search" class="control search" type="search" placeholder="Search by name or email" autocomplete="off">
+                <label class="visually-hidden" for="department-filter">Filter by department</label>
+                <select id="department-filter" class="control">
+                    <option value="">All departments</option>
+                </select>
+                <label class="visually-hidden" for="sort-select">Sort by</label>
+                <select id="sort-select" class="control sort-select">
+                    <option value="name:asc">Name, A to Z</option>
+                    <option value="name:desc">Name, Z to A</option>
+                    <option value="salary:desc">Salary, high to low</option>
+                    <option value="salary:asc">Salary, low to high</option>
+                    <option value="joiningDate:desc">Joined, newest first</option>
+                    <option value="joiningDate:asc">Joined, oldest first</option>
+                </select>
+                <a class="btn btn-secondary" href="/api/employees/export" download="employees.csv">Export CSV</a>
+            </div>
+        </div>
+
+        <div class="table-wrap">
+            <table id="table">
+                <thead>
+                <tr>
+                    <th scope="col" data-sort="name" aria-sort="none"><button class="sort" type="button">Employee</button></th>
+                    <th scope="col" data-sort="department" aria-sort="none"><button class="sort" type="button">Department</button></th>
+                    <th scope="col" class="col-title" data-sort="jobTitle" aria-sort="none"><button class="sort" type="button">Job title</button></th>
+                    <th scope="col" class="num" data-sort="salary" aria-sort="none"><button class="sort" type="button">Salary</button></th>
+                    <th scope="col" class="col-joined" data-sort="joiningDate" aria-sort="none"><button class="sort" type="button">Joined</button></th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+            <div id="empty" class="empty" hidden></div>
+        </div>
+
+        <div class="pager">
+            <p id="range" class="range" aria-live="polite"></p>
+            <div id="pager-controls" class="pager-controls" hidden>
+                <button id="prev" class="btn btn-secondary btn-sm" type="button">Previous</button>
+                <span id="page-label" class="page-label"></span>
+                <button id="next" class="btn btn-secondary btn-sm" type="button">Next</button>
+            </div>
+        </div>
+    </section>
+
+    <footer class="footer">
+        <p>Demo project built with Spring Boot, Spring Data JPA and H2. Data resets when the server restarts.</p>
+    </footer>
+</main>
+
+<dialog id="employee-dialog" aria-labelledby="dialog-title">
+    <form id="employee-form">
+        <h2 id="dialog-title" class="dialog-title">Add employee</h2>
+        <div class="fields">
+            <div class="field full">
+                <label for="f-name">Full name</label>
+                <input id="f-name" class="control" type="text" maxlength="100" required autocomplete="off">
+            </div>
+            <div class="field full">
+                <label for="f-email">Work email</label>
+                <input id="f-email" class="control" type="email" required autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="f-department">Department</label>
+                <input id="f-department" class="control" type="text" list="dept-options" maxlength="50" required autocomplete="off">
+                <datalist id="dept-options"></datalist>
+            </div>
+            <div class="field">
+                <label for="f-title">Job title</label>
+                <input id="f-title" class="control" type="text" maxlength="80" required autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="f-salary">Annual salary (INR)</label>
+                <input id="f-salary" class="control" type="number" min="1" step="any" inputmode="decimal" required>
+            </div>
+            <div class="field">
+                <label for="f-date">Joining date</label>
+                <input id="f-date" class="control" type="date" required>
+            </div>
+        </div>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+            <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+            <button id="save-btn" class="btn btn-primary" type="submit">Add employee</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="delete-dialog" aria-labelledby="delete-title">
+    <div class="confirm">
+        <h2 id="delete-title" class="dialog-title">Delete employee?</h2>
+        <p id="delete-text" class="confirm-text"></p>
+        <div class="dialog-actions">
+            <button class="btn btn-secondary" type="button" data-close>Cancel</button>
+            <button id="confirm-delete" class="btn btn-danger" type="button">Delete employee</button>
+        </div>
+    </div>
+</dialog>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
